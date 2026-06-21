@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>図形の対称性シミュレータ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Canvas Confetti (お祝い紙吹雪) -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+    }
+    /* 3D折りたたみ用コンテナの設定 */
+    .perspective-container {
+      perspective: 1200px;
+    }
+    .backface-visible {
+      backface-visibility: visible;
+    }
+    /* パルスアニメーション */
+    @keyframes pulse-orange {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.8; }
+    }
+    .pulse-start-dot {
+      animation: pulse-orange 1.6s infinite ease-in-out;
+    }
+    /* 線を引くモード時のカーソル */
+    .draw-mode-active {
+      cursor: crosshair !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="bg-rose-600 text-white shadow-md py-4 px-6 z-10">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-white text-rose-600 p-2 rounded-xl shadow-inner">
+          <i data-lucide="fold-horizontal" class="w-8 h-8"></i>
+        </div>
+        <div>
+          <h1 class="text-xl md:text-2xl font-black tracking-wider">
+            ぴったり重なる？対称性シミュレータ
+          </h1>
+          <p class="text-xs text-rose-100 font-bold">小学校6年生 算数「対称な図形」確認ツール</p>
+        </div>
+      </div>
+      <p class="text-xs bg-rose-700 text-rose-100 py-1.5 px-3 rounded-full font-bold">
+        「じぶんで線を引いて折る」ことができるよ！
+      </p>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-grow max-w-5xl w-full mx-auto p-4 md:p-6 flex flex-col lg:flex-row gap-6">
+    
+    <!-- 左側：図形選択パネル -->
+    <section class="w-full lg:w-1/3 flex flex-col gap-4">
+      <div class="bg-white rounded-2xl shadow-md border border-slate-200 p-5">
+        <h2 class="text-base font-black text-slate-700 mb-3 flex items-center gap-2">
+          <i data-lucide="shapes" class="text-rose-500"></i>
+          1. 図形をえらぼう
+        </h2>
+        <div class="grid grid-cols-2 gap-2" id="shape-selector-container">
+          <!-- JSで図形ボタンを挿入 -->
+        </div>
+      </div>
+
+      <!-- 性質・解説ガイド -->
+      <div class="bg-white rounded-2xl shadow-md border border-slate-200 p-5 flex-grow flex flex-col justify-between">
+        <div>
+          <h3 id="info-shape-title" class="text-xl font-black text-slate-800 mb-2">
+            図形の名前
+          </h3>
+          <!-- 特徴バッジ -->
+          <div id="info-badges" class="flex flex-wrap gap-1.5 mb-3">
+            <!-- 動的バッジ -->
+          </div>
+          <p id="info-description" class="text-sm font-semibold text-slate-600 leading-relaxed mb-4">
+            説明文
+          </p>
+        </div>
+
+        <!-- ミニ豆知識 -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 font-medium leading-relaxed">
+          <span class="font-bold text-amber-800 block mb-1">💡 ヒント</span>
+          <span id="hint-text">線対称なら「折ったとき」、点対称なら「180度まわしたとき」にぴったり重なり合うよ。じぶんで折り目の線を引くこともできるよ！</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：メインシミュレーションシアター -->
+    <section class="w-full lg:w-2/3 flex flex-col bg-white rounded-2xl shadow-md border border-slate-200 p-4 md:p-6 justify-between min-h-[520px]">
+      
+      <!-- シアター上部ナビ -->
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span id="status-label" class="text-sm font-black text-slate-600">操作ボタンを押すか、画面に線を引いてみてね！</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <!-- 作図中のコントロール（作図モード時のみJSで表示を制御） -->
+          <button id="btn-clear-canvas" onclick="clearCustomCanvas()" class="hidden text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg border border-slate-200 transition-colors">
+            やりなおす
+          </button>
+          <button onclick="resetSimulation()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-1.5 px-3 rounded-lg border border-slate-200 transition-colors flex items-center gap-1">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> もとに戻す
+          </button>
+        </div>
+      </div>
+
+      <!-- シミュレータ本体 -->
+      <div id="sim-theatre" class="flex-grow flex items-center justify-center relative p-4 bg-slate-950 rounded-2xl border border-slate-800 shadow-inner overflow-hidden min-h-[340px] select-none">
+        
+        <!-- 背景の対称軸・中心点ガイド -->
+        <div id="axis-v" class="absolute top-0 bottom-0 left-1/2 w-0.5 border-l-2 border-dashed border-rose-500/80 z-20 opacity-0 transition-opacity duration-300"></div>
+        <div id="axis-h" class="absolute left-0 right-0 top-1/2 h-0.5 border-t-2 border-dashed border-blue-500/80 z-20 opacity-0 transition-opacity duration-300"></div>
+        <div id="axis-d" class="absolute w-[141.4%] h-0.5 border-t-2 border-dashed border-purple-500/80 z-20 opacity-0 transition-opacity duration-300 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 pointer-events-none"></div>
+        
+        <!-- 対称の中心点 -->
+        <div id="center-point" class="absolute w-4 h-4 bg-emerald-400 rounded-full z-20 shadow-lg shadow-emerald-500/50 opacity-0 transition-opacity duration-300 top-[calc(50%-8px)] left-[calc(50%-8px)]"></div>
+
+        <!-- 作図用方眼背景（カスタムモードのみJSで活性化） -->
+        <div id="canvas-grid" class="absolute inset-0 p-4 flex items-center justify-center pointer-events-none hidden z-10">
+          <div class="w-72 h-72 relative border border-slate-800">
+            <!-- SVGによる方眼はJSで動的にオーバーレイ描画 -->
+            <svg id="canvas-svg" class="w-full h-full pointer-events-auto" viewBox="0 0 100 100" onclick="handleCanvasSvgClick(event)">
+              <g id="canvas-grid-lines" stroke="#334155" stroke-width="0.5" stroke-dasharray="1,2"></g>
+              <!-- プレイヤーが描いている線 -->
+              <polyline id="canvas-polyline" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <!-- 打ったドットの表示 -->
+              <g id="canvas-dots"></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 3D・回転コンテナ -->
+        <div id="anim-container" class="relative w-72 h-72 flex items-center justify-center perspective-container">
+          
+          <!-- 背面見本レイヤー（回転時や折りたたみ時の「元の位置」比較用。40%のシャープな残像） -->
+          <div id="layer-base" class="absolute inset-0 select-none opacity-40 pointer-events-none transition-opacity duration-300">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 通常 ＆ 回転表示用のメインレイヤー -->
+          <div id="layer-rotate" class="absolute inset-0 select-none transition-transform duration-1000 ease-in-out">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【縦折り用】左半分パーツ -->
+          <div id="layer-v-left" class="absolute inset-0 select-none hidden" style="clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%);">
+            <!-- SVGが挿入されます -->
+          </div>
+          <!-- 【縦折り用】右半分パーツ (フリップさせる) -->
+          <div id="layer-v-right" class="absolute inset-0 select-none hidden backface-visible transition-transform duration-1000 ease-in-out" style="clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%); transform-origin: 50% 50%;">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【横折り用】上半分パーツ -->
+          <div id="layer-h-top" class="absolute inset-0 select-none hidden" style="clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%);">
+            <!-- SVGが挿入されます -->
+          </div>
+          <!-- 【横折り用】下半分パーツ (フリップさせる) -->
+          <div id="layer-h-bottom" class="absolute inset-0 select-none hidden backface-visible transition-transform duration-1000 ease-in-out" style="clip-path: polygon(0 50%, 100% 50%, 100% 100%, 0 100%); transform-origin: 50% 50%;">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【斜め折り用】左上半分パーツ -->
+          <div id="layer-d-left" class="absolute inset-0 select-none hidden" style="clip-path: polygon(0 0, 100% 0, 0 100%);">
+            <!-- SVGが挿入されます -->
+          </div>
+          <!-- 【斜め折り用】右下半分パーツ (対角線フリップ) -->
+          <div id="layer-d-right" class="absolute inset-0 select-none hidden backface-visible transition-transform duration-1000 ease-in-out" style="clip-path: polygon(100% 0, 100% 100%, 0 100%); transform-origin: 50% 50%;">
+            <!-- SVGが挿入されます -->
+          </div>
+
+          <!-- 【じぶんで引いた線用】動的折りたたみパーツ -->
+          <div id="layer-custom-left" class="absolute inset-0 select-none hidden">
+            <!-- 動的にSVG ＆ clip-pathがセットされます -->
+          </div>
+          <div id="layer-custom-right" class="absolute inset-0 select-none hidden backface-visible transition-transform duration-1000 ease-in-out">
+            <!-- 動的にSVG ＆ clip-path、transform-origin、transformがセットされます -->
+          </div>
+
+          <!-- じぶんで引いた線（リアルタイム描画SVG） -->
+          <svg id="draw-line-svg" class="absolute inset-0 w-full h-full pointer-events-none z-30" viewBox="0 0 100 100"
+               onmousedown="handleMouseDown(event)" 
+               onmousemove="handleMouseMove(event)" 
+               onmouseup="handleMouseUp(event)" 
+               ontouchstart="handleTouchStart(event)" 
+               ontouchmove="handleTouchMove(event)" 
+               ontouchend="handleTouchEnd(event)">
+            <!-- ユーザーが今引いている最中の仮の線 -->
+            <line id="temp-draw-line" x1="0" y1="0" x2="0" y2="0" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="2,1.5" class="hidden" />
+            <!-- 確定した折る線 -->
+            <line id="fixed-draw-line" x1="0" y1="0" x2="0" y2="0" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="2.5,2" class="hidden" />
+            <!-- 確定した線の始点と終点のマーカー -->
+            <circle id="fixed-draw-start" cx="0" cy="0" r="2.5" fill="#f97316" stroke="#ffffff" stroke-width="0.8" class="hidden" />
+            <circle id="fixed-draw-end" cx="0" cy="0" r="2.5" fill="#f97316" stroke="#ffffff" stroke-width="0.8" class="hidden" />
+          </svg>
+
+        </div>
+
+      </div>
+
+      <!-- 操作コントロールパネル -->
+      <div class="mt-4 flex flex-col gap-3">
+        
+        <!-- 線を引くモードとテスト状態のコントロール -->
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="flex items-center gap-2">
+            <div class="bg-amber-100 text-amber-700 p-1.5 rounded-lg">
+              <i data-lucide="pencil-ruler" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <span class="text-xs font-black text-slate-700 block">じぶんで折り目の線を引く</span>
+              <span class="text-[10px] text-slate-400 font-bold">画面を直接なぞって線対称の軸をつくろう！</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <!-- 引いた線を消す消しゴムボタン -->
+            <button id="btn-clear-line" onclick="clearUserLine()" class="hidden text-xs bg-white hover:bg-slate-100 text-slate-600 font-bold py-1 px-2.5 rounded-lg border border-slate-200 transition-colors flex items-center gap-1 shadow-sm">
+              <i data-lucide="eraser" class="w-3.5 h-3.5"></i> 線を消す
+            </button>
+            <div class="flex items-center gap-2 border-l border-slate-200 pl-3">
+              <span id="draw-mode-status" class="text-xs font-black text-slate-400">OFF</span>
+              <button id="btn-toggle-draw" onclick="toggleDrawMode()" class="w-12 h-6 bg-slate-200 rounded-full relative p-0.5 transition-colors focus:outline-none">
+                <div id="switch-dot" class="w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200"></div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-xs font-black text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1.5">
+          <i data-lucide="play" class="w-4 h-4 text-rose-500"></i> 対称性をテストするボタン
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
+          
+          <!-- 線対称：たて -->
+          <button id="btn-fold-v" onclick="foldVertical()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-black py-3 px-2 rounded-xl border border-rose-200 transition-all flex items-center justify-center gap-1 text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+            <i data-lucide="fold-vertical" class="w-3.5 h-3.5"></i> たてに折る
+          </button>
+
+          <!-- 線対称：よこ -->
+          <button id="btn-fold-h" onclick="foldHorizontal()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-black py-3 px-2 rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1 text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+            <i data-lucide="fold-horizontal" class="w-3.5 h-3.5"></i> よこに折る
+          </button>
+
+          <!-- 線対称：ななめ (対角線) -->
+          <button id="btn-fold-d" onclick="foldDiagonal()" class="bg-purple-50 hover:bg-purple-100 text-purple-700 font-black py-3 px-2 rounded-xl border border-purple-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-40 disabled:cursor-not-allowed">
+            <i data-lucide="fold-horizontal" class="w-3.5 h-3.5 rotate-45"></i> ななめに折る
+          </button>
+
+          <!-- じぶんで折る -->
+          <button id="btn-fold-custom" onclick="foldCustomLine()" class="bg-amber-50 hover:bg-amber-100 text-amber-700 font-black py-3 px-2 rounded-xl border border-amber-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:cursor-not-allowed col-span-2 md:col-span-1" disabled>
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> じぶんで折る
+          </button>
+
+          <!-- 点対称：180度まわす -->
+          <button id="btn-rotate" onclick="rotate180()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black py-3 px-2 rounded-xl border border-emerald-200 transition-all flex items-center justify-center gap-1 text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 180度まわす
+          </button>
+
+        </div>
+
+        <!-- 凡例 -->
+        <div class="flex flex-wrap items-center gap-3 justify-center mt-1 text-[10px] md:text-xs font-bold text-slate-400">
+          <span class="flex items-center gap-1">
+            <span class="w-3 h-0.5 border-t border-dashed border-rose-500 inline-block"></span> たて
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="w-3 h-0.5 border-t border-dashed border-blue-500 inline-block"></span> よこ
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="w-3 h-0.5 border-t border-dashed border-purple-500 inline-block"></span> ななめ(対角線)
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="w-3 h-0.5 border-t border-dashed border-amber-500 inline-block"></span> じぶんの線
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> 中心点
+          </span>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- 音声効果音 & シミュレータロジック -->
+  <script>
+    // 8x8グリッドによるカスタム作図スケール
+    const GRID_SIZE = 8;
+    const CANVAS_VIEW_SIZE = 100; // SVG viewBoxサイズ
+    const STEP = CANVAS_VIEW_SIZE / GRID_SIZE; // 12.5%
+
+    // 各図形の幾何学的定義（極細3.5pxに統一）
+    const shapesData = {
+      'triangle-isosceles': {
+        name: "二等辺三角形",
+        type: "line-vertical", // 縦線対称のみ
+        desc: "「たて」に対称の軸があり、半分に折るとぴったり重なりの線対称になります。よこ・ななめの線で折っても重なり合いません。じぶんで引いた縦線でも折って確かめてみてね！",
+        svg: '<polygon points="50,12 30,83 70,83" />',
+        color: "#fb7185" // ローズピンク
+      },
+      'rectangle': {
+        name: "長方形",
+        type: "both", // たて・よこ・点対称
+        desc: "「たて」と「よこ」に対称の軸があります（線対称）。180度まわすと重なる点対称でもあります。※対角線の「ななめ」で折るとぴったり重ならない（線対称ではない）ことを確かめてみよう！",
+        svg: '<rect x="15" y="32" width="70" height="36" />',
+        color: "#60a5fa" // ブルー
+      },
+      'parallelogram': {
+        name: "平行四辺形",
+        type: "point-only", // 点対称のみ
+        desc: "半分に折っても（たて・よこ・ななめ、どれで折っても）ぴったり重なりませんが、真ん中の中心点から180度まわすと綺麗に重なる点対称な図形です。",
+        svg: '<polygon points="35,32 85,32 65,68 15,68" />',
+        color: "#34d399" // エメラルドグリーン
+      },
+      'square': {
+        name: "正方形",
+        type: "all-symmetry", // たて・よこ・ななめ・点対称すべて
+        desc: "「たて」「よこ」さらに「ななめ（対角線）」に対しても完璧に対称な軸を持っています。さらに、180度まわしても完全に一致する万能な対称図形です。",
+        svg: '<rect x="25" y="25" width="50" height="50" />',
+        color: "#a78bfa" // パープル
+      },
+      'rhombus': {
+        name: "ひし形",
+        type: "both", // 正方形と明確に区別するため「たて・よこ・点対称（ななめ45度折りは不成立）」に修正
+        desc: "「たて」と「よこ」に対称の軸があり、半分に折るとぴったり重なります。また、180度まわしてもぴったり重ね合います（点対称）。※正方形とはちがって「対角線の長さがちがう」ため、ななめ（斜め45度の線）で折るとズレて重ならないことを確かめてみよう！",
+        svg: '<polygon points="50,25 85,50 50,75 15,50" />', // 横長ひし形（横幅70, 縦幅50）に幾何学修正
+        color: "#fbbf24" // アンバー
+      },
+      'trapezoid': {
+        name: "一般的な台形",
+        type: "neither", // なし
+        desc: "たて・よこ・ななめに折っても、180度まわしてもぴったり重なることはありません。対称ではない図形です。",
+        svg: '<polygon points="35,25 75,25 90,75 10,75" />',
+        color: "#94a3b8" // スレート
+      },
+      's-shape': {
+        name: "アルファベットの「S」",
+        type: "point-only",
+        desc: "半分に折っても重なりませんが、真ん中を中心に180度まわすと上下のカーブが入れかわってぴったり重なる点対称です。",
+        svg: '<path d="M 72 30 C 72 15, 28 15, 28 34 C 28 48, 72 52, 72 66 C 72 85, 28 85, 28 70" />',
+        color: "#2dd4bf" // ティール
+      },
+      'star': {
+        name: "星型（五芒星）",
+        type: "line-vertical",
+        desc: "てっぺんから下へ向かって「たて」に対称の軸があり、半分に折ると重なります（線対称）。180度まわしたり、よこ・なな目で折ったりするとズレてしまいます。",
+        svg: '<polygon points="50,10 63,38 93,38 69,56 78,85 50,67 22,85 31,56 7,38 37,38" />',
+        color: "#f43f5e" // ローズ
+      },
+      'custom': {
+        name: "✏️ じぶんでつくる",
+        type: "custom-not-closed", // 作図完了前
+        desc: "方眼紙の上をタッチしてじぶんの図形を作ろう！さいしょのオレンジ色の点をもういちどおすと完成するよ。できた形をじぶんの線で折ってみてね！",
+        svg: '',
+        color: "#3b82f6" // ブルー
+      }
+    };
+
+    // 本物の線対称の軸リスト（Houghパラメータ theta in radians, rho in 0-100 scale）
+    const trueAxesDefs = {
+      'triangle-isosceles': [
+        { theta: 0, rho: 0 } // 垂直中心線
+      ],
+      'rectangle': [
+        { theta: 0, rho: 0 },       // 垂直軸
+        { theta: Math.PI / 2, rho: 0 } // 水平軸
+      ],
+      'parallelogram': [], // 軸なし
+      'square': [
+        { theta: 0, rho: 0 },
+        { theta: Math.PI / 2, rho: 0 },
+        { theta: 3 * Math.PI / 4, rho: 0 }, // 左上->右下 対角線
+        { theta: Math.PI / 4, rho: 0 }     // 右上->左下 対角線
+      ],
+      'rhombus': [
+        { theta: 0, rho: 0 },       // 垂直軸
+        { theta: Math.PI / 2, rho: 0 } // 水平軸 (対角線の長さが違うため、ななめ45度軸は除外)
+      ],
+      'trapezoid': [],
+      'star': [
+        { theta: 0, rho: 0 },
+        { theta: 36 * Math.PI / 180, rho: 0 },
+        { theta: 72 * Math.PI / 180, rho: 0 },
+        { theta: 108 * Math.PI / 180, rho: 0 },
+        { theta: 144 * Math.PI / 180, rho: 0 }
+      ],
+      's-shape': [],
+      'custom': [] // カスタム作図完了時に動的算出
+    };
+
+    let selectedShapeKey = 'triangle-isosceles';
+    let activeVFold = false;
+    let activeHFold = false;
+    let activeDFold = false;
+    let activeCustomFold = false;
+    let activeRotate = false;
+
+    // 自分で折る線を引くモード用の変数
+    let isDrawMode = false;
+    let isDrawing = false;
+    let drawStart = { x: 0, y: 0 };
+    let drawEnd = { x: 0, y: 0 };
+    let userFixedLine = null; // 確定したユーザーの線 {x1, y1, x2, y2} (0〜100座標系)
+
+    // 自分でつくる作図用データ
+    let customPath = []; // グリッド座標系 {x, y} (0〜8)
+    let isCustomShapeClosed = false;
+
+    // Web Audio APIによる簡易効果音
+    function playBeep(type) {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioContext();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        
+        if (type === 'click') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(600, now);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        } else if (type === 'success') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+          osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } else if (type === 'fail') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(160, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+      } catch (e) {
+        console.log("Audio error: ", e);
+      }
+    }
+
+    // SVGタグをラップして返す（線の太さを3.5にして細くし、より数学的に正確にする）
+    function createSvgElement(shapeKey, color, strokeWidth = 3.5) {
+      const data = shapesData[shapeKey];
+      if (!data) return '';
+      
+      const pathData = data.svg;
+      if (!pathData) return '';
+
+      const fillType = pathData.startsWith('<path') ? 'none' : 'rgba(255, 255, 255, 0.05)';
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="${fillType}">
+            ${pathData}
+          </g>
+        </svg>
+      `;
+    }
+
+    // 初期化
+    function init() {
+      renderShapeButtons();
+      drawCustomBackgroundGrid();
+      selectShape('triangle-isosceles');
+      lucide.createIcons();
+    }
+
+    // ボタンの描画
+    function renderShapeButtons() {
+      const container = document.getElementById('shape-selector-container');
+      container.innerHTML = '';
+
+      Object.keys(shapesData).forEach(key => {
+        const item = shapesData[key];
+        const btn = document.createElement('button');
+        btn.id = `btn-select-${key}`;
+        btn.onclick = () => {
+          playBeep('click');
+          selectShape(key);
+        };
+        btn.className = "p-3 rounded-xl border-2 transition-all text-xs font-black bg-white hover:border-rose-400 hover:shadow-sm text-slate-700 text-center";
+        btn.innerText = item.name;
+        container.appendChild(btn);
+      });
+    }
+
+    // 方眼紙グリッド（作図用背景）
+    function drawCustomBackgroundGrid() {
+      const group = document.getElementById('canvas-grid-lines');
+      group.innerHTML = '';
+
+      for (let i = 0; i <= GRID_SIZE; i++) {
+        const coord = i * STEP;
+        // 縦線
+        const vLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        vLine.setAttribute("x1", coord);
+        vLine.setAttribute("y1", 0);
+        vLine.setAttribute("x2", coord);
+        vLine.setAttribute("y2", CANVAS_VIEW_SIZE);
+        vLine.setAttribute("stroke", i === 4 ? "#475569" : "#334155"); // 中央軸は少し目立たせる
+        vLine.setAttribute("stroke-width", i === 4 ? "0.8" : "0.3");
+        group.appendChild(vLine);
+
+        // 横線
+        const hLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        hLine.setAttribute("x1", 0);
+        hLine.setAttribute("y1", coord);
+        hLine.setAttribute("x2", CANVAS_VIEW_SIZE);
+        hLine.setAttribute("y2", coord);
+        hLine.setAttribute("stroke", i === 4 ? "#475569" : "#334155");
+        hLine.setAttribute("stroke-width", i === 4 ? "0.8" : "0.3");
+        group.appendChild(hLine);
+      }
+    }
+
+    // 図形を選択した際の挙動
+    function selectShape(key) {
+      selectedShapeKey = key;
+      
+      // 図形切り替え時は、自分で引いた折り目の線を完全にリセットする
+      clearUserLine(false);
+
+      // 作図キャンバスの表示制御
+      const canvasGrid = document.getElementById('canvas-grid');
+      const animContainer = document.getElementById('anim-container');
+      const clearBtn = document.getElementById('btn-clear-canvas');
+
+      if (key === 'custom') {
+        canvasGrid.classList.remove('hidden');
+        animContainer.classList.add('opacity-40'); // 作図中はアニメーションコンテナを半透明に
+        clearBtn.classList.remove('hidden');
+        
+        if (!isCustomShapeClosed) {
+          document.getElementById('status-label').innerText = '方眼紙をタップして図形を作ってね';
+        }
+      } else {
+        canvasGrid.classList.add('hidden');
+        animContainer.classList.remove('opacity-40');
+        clearBtn.classList.add('hidden');
+      }
+
+      // ハイライト更新
+      Object.keys(shapesData).forEach(k => {
+        const btn = document.getElementById(`btn-select-${k}`);
+        if (k === key) {
+          btn.className = "p-3 rounded-xl border-2 border-rose-500 bg-rose-50 font-black text-xs text-rose-800 text-center shadow-sm";
+        } else {
+          btn.className = "p-3 rounded-xl border-2 border-slate-200 bg-white hover:border-rose-300 text-slate-700 font-black text-xs text-center transition-all";
+        }
+      });
+
+      updateShapeInfoPanel();
+      resetSimulation();
+    }
+
+    // 解説ガイドパネルをデータの最新状態に合わせて更新
+    function updateShapeInfoPanel() {
+      const data = shapesData[selectedShapeKey];
+      document.getElementById('info-shape-title').innerText = data.name;
+      document.getElementById('info-description').innerText = data.desc;
+
+      // バッジの再構築
+      const badges = document.getElementById('info-badges');
+      badges.innerHTML = '';
+
+      if (data.type === 'line-vertical' || data.type === 'both' || data.type === 'line-horizontal' || data.type === 'all-symmetry' || data.type === 'rhombus-symmetry') {
+        if (data.type === 'line-vertical' || data.type === 'both' || data.type === 'all-symmetry' || data.type === 'rhombus-symmetry') {
+          badges.innerHTML += '<span class="bg-rose-100 text-rose-800 text-[10px] font-black px-2.5 py-1 rounded-full">線対称(たて)</span>';
+        }
+        if (data.type === 'both' || data.type === 'all-symmetry' || data.type === 'rhombus-symmetry') {
+          badges.innerHTML += '<span class="bg-blue-100 text-blue-800 text-[10px] font-black px-2.5 py-1 rounded-full">線対称(よこ)</span>';
+        }
+        if (data.type === 'all-symmetry' || data.type === 'rhombus-symmetry') {
+          badges.innerHTML += '<span class="bg-purple-100 text-purple-800 text-[10px] font-black px-2.5 py-1 rounded-full">線対称(ななめ)</span>';
+        }
+      }
+      if (data.type === 'point-only' || data.type === 'both' || data.type === 'all-symmetry' || data.type === 'rhombus-symmetry') {
+        badges.innerHTML += '<span class="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-1 rounded-full">点対称</span>';
+      }
+      if (data.type === 'neither') {
+        badges.innerHTML += '<span class="bg-slate-100 text-slate-500 text-[10px] font-black px-2.5 py-1 rounded-full">対称ではない</span>';
+      }
+      if (data.type === 'custom-not-closed') {
+        badges.innerHTML += '<span class="bg-amber-100 text-amber-800 text-[10px] font-black px-2.5 py-1 rounded-full">作図中...</span>';
+      }
+    }
+
+    // シミュレータ状態のリセット
+    function resetSimulation() {
+      activeVFold = false;
+      activeHFold = false;
+      activeDFold = false;
+      activeCustomFold = false;
+      activeRotate = false;
+
+      // じぶんでつくる作図中の場合は、対称性テストボタンを不活性化する
+      const isDisabled = (selectedShapeKey === 'custom' && !isCustomShapeClosed);
+      document.getElementById('btn-fold-v').disabled = isDisabled;
+      document.getElementById('btn-fold-h').disabled = isDisabled;
+      document.getElementById('btn-fold-d').disabled = isDisabled;
+      document.getElementById('btn-rotate').disabled = isDisabled;
+      
+      // カスタム折るボタンの活性化チェック
+      updateCustomFoldButtonState();
+
+      const base = document.getElementById('layer-base');
+      const rotateLayer = document.getElementById('layer-rotate');
+      const vLeft = document.getElementById('layer-v-left');
+      const vRight = document.getElementById('layer-v-right');
+      const hTop = document.getElementById('layer-h-top');
+      const hBottom = document.getElementById('layer-h-bottom');
+      const dLeft = document.getElementById('layer-d-left');
+      const dRight = document.getElementById('layer-d-right');
+      const customLeft = document.getElementById('layer-custom-left');
+      const customRight = document.getElementById('layer-custom-right');
+
+      const color = shapesData[selectedShapeKey].color;
+      const baseSvg = createSvgElement(selectedShapeKey, color);
+
+      base.innerHTML = baseSvg;
+      rotateLayer.innerHTML = baseSvg;
+      vLeft.innerHTML = baseSvg;
+      vRight.innerHTML = createSvgElement(selectedShapeKey, "#fb7185"); // たて折りはピンク
+      hTop.innerHTML = baseSvg;
+      hBottom.innerHTML = createSvgElement(selectedShapeKey, "#60a5fa"); // よこ折りは青
+      dLeft.innerHTML = baseSvg;
+      dRight.innerHTML = createSvgElement(selectedShapeKey, "#a78bfa"); // ななめ折りはパープル
+      customLeft.innerHTML = baseSvg;
+      customRight.innerHTML = createSvgElement(selectedShapeKey, "#f59e0b"); // じぶん折りはオレンジ
+
+      // 3Dスタイルやトランスフォームをリセット
+      vRight.style.transform = 'rotateY(0deg)';
+      hBottom.style.transform = 'rotateX(0deg)';
+      dRight.style.transform = 'rotate(45deg) rotateX(0deg) rotate(-45deg)';
+      customRight.style.transform = 'none';
+      rotateLayer.style.transform = 'rotate(0deg)';
+
+      rotateLayer.classList.remove('hidden');
+      vLeft.classList.add('hidden');
+      vRight.classList.add('hidden');
+      hTop.classList.add('hidden');
+      hBottom.classList.add('hidden');
+      dLeft.classList.add('hidden');
+      dRight.classList.add('hidden');
+      customLeft.classList.add('hidden');
+      customRight.classList.add('hidden');
+
+      // 補助ガイド線を非表示
+      document.getElementById('axis-v').classList.add('opacity-0');
+      document.getElementById('axis-h').classList.add('opacity-0');
+      document.getElementById('axis-d').classList.add('opacity-0');
+      document.getElementById('center-point').classList.add('opacity-0');
+
+      updateButtonStyles();
+
+      if (selectedShapeKey === 'custom') {
+        if (!isCustomShapeClosed) {
+          document.getElementById('status-label').innerText = '方眼紙をタップして図形を作ってね';
+          document.getElementById('status-label').className = "text-sm font-black text-amber-500 animate-pulse";
+        } else {
+          document.getElementById('status-label').innerText = '作図完了！対称ボタンでテストしよう';
+          document.getElementById('status-label').className = "text-sm font-black text-emerald-500";
+        }
+      } else {
+        if (isDrawMode) {
+          document.getElementById('status-label').innerText = '図形の上をドラッグして「折る線」を引こう！';
+          document.getElementById('status-label').className = "text-sm font-black text-amber-500";
+        } else {
+          document.getElementById('status-label').innerText = 'テストするボタンを押すか、折る線を引いてね！';
+          document.getElementById('status-label').className = "text-sm font-black text-slate-500";
+        }
+      }
+    }
+
+    // ボタンの見た目更新
+    function updateButtonStyles() {
+      const btnV = document.getElementById('btn-fold-v');
+      const btnH = document.getElementById('btn-fold-h');
+      const btnD = document.getElementById('btn-fold-d');
+      const btnC = document.getElementById('btn-fold-custom');
+      const btnR = document.getElementById('btn-rotate');
+
+      btnV.className = "bg-rose-50 hover:bg-rose-100 text-rose-700 font-black py-3 px-2 rounded-xl border border-rose-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:pointer-events-none w-full";
+      btnH.className = "bg-blue-50 hover:bg-blue-100 text-blue-700 font-black py-3 px-2 rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:pointer-events-none w-full";
+      btnD.className = "bg-purple-50 hover:bg-purple-100 text-purple-700 font-black py-3 px-2 rounded-xl border border-purple-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:pointer-events-none w-full";
+      btnC.className = "bg-amber-50 hover:bg-amber-100 text-amber-700 font-black py-3 px-2 rounded-xl border border-amber-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:pointer-events-none w-full col-span-2 md:col-span-1";
+      btnR.className = "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black py-3 px-2 rounded-xl border border-emerald-200 transition-all flex items-center justify-center gap-1 text-xs md:text-sm disabled:opacity-30 disabled:pointer-events-none w-full";
+
+      if (activeVFold) {
+        btnV.className = "bg-rose-500 hover:bg-rose-600 text-white font-black py-3 px-2 rounded-xl border border-rose-600 transition-all flex items-center justify-center gap-1 text-xs md:text-sm shadow-inner w-full";
+      }
+      if (activeHFold) {
+        btnH.className = "bg-blue-500 hover:bg-blue-600 text-white font-black py-3 px-2 rounded-xl border border-blue-600 transition-all flex items-center justify-center gap-1 text-xs md:text-sm shadow-inner w-full";
+      }
+      if (activeDFold) {
+        btnD.className = "bg-purple-500 hover:bg-purple-600 text-white font-black py-3 px-2 rounded-xl border border-purple-600 transition-all flex items-center justify-center gap-1 text-xs md:text-sm shadow-inner w-full";
+      }
+      if (activeCustomFold) {
+        btnC.className = "bg-amber-500 hover:bg-amber-600 text-white font-black py-3 px-2 rounded-xl border border-amber-600 transition-all flex items-center justify-center gap-1 text-xs md:text-sm shadow-inner w-full col-span-2 md:col-span-1";
+      }
+      if (activeRotate) {
+        btnR.className = "bg-emerald-500 hover:bg-emerald-600 text-white font-black py-3 px-2 rounded-xl border border-emerald-600 transition-all flex items-center justify-center gap-1 text-xs md:text-sm shadow-inner w-full";
+      }
+    }
+
+
+    /* ✏️ 線を引くモードのトグル & マウス・タッチイベント制御 */
+
+    function toggleDrawMode() {
+      playBeep('click');
+      isDrawMode = !isDrawMode;
+      
+      const switchDot = document.getElementById('switch-dot');
+      const toggleBtn = document.getElementById('btn-toggle-draw');
+      const statusLabel = document.getElementById('draw-mode-status');
+      const drawLineSvg = document.getElementById('draw-line-svg');
+
+      if (isDrawMode) {
+        switchDot.style.transform = 'translateX(24px)';
+        toggleBtn.className = "w-12 h-6 bg-amber-500 rounded-full relative p-0.5 transition-colors focus:outline-none";
+        statusLabel.innerText = "ON";
+        statusLabel.className = "text-xs font-black text-amber-500 animate-pulse";
+        
+        drawLineSvg.classList.remove('pointer-events-none');
+        drawLineSvg.classList.add('pointer-events-auto', 'draw-mode-active');
+
+        document.getElementById('status-label').innerText = '図形の上をドラッグして「折る線」を引こう！';
+        document.getElementById('status-label').className = "text-sm font-black text-amber-500";
+      } else {
+        switchDot.style.transform = 'translateX(0px)';
+        toggleBtn.className = "w-12 h-6 bg-slate-200 rounded-full relative p-0.5 transition-colors focus:outline-none";
+        statusLabel.innerText = "OFF";
+        statusLabel.className = "text-xs font-black text-slate-400";
+        
+        drawLineSvg.classList.add('pointer-events-none');
+        drawLineSvg.classList.remove('pointer-events-auto', 'draw-mode-active');
+
+        document.getElementById('status-label').innerText = '操作ボタンを押して確かめてみてね！';
+        document.getElementById('status-label').className = "text-sm font-black text-slate-500";
+      }
+    }
+
+    // 引いた線を完全にリセットする消しゴム関数
+    function clearUserLine(shouldPlaySound = true) {
+      if (shouldPlaySound) playBeep('click');
+      userFixedLine = null;
+
+      document.getElementById('fixed-draw-line').classList.add('hidden');
+      document.getElementById('fixed-draw-start').classList.add('hidden');
+      document.getElementById('fixed-draw-end').classList.add('hidden');
+      document.getElementById('temp-draw-line').classList.add('hidden');
+
+      document.getElementById('btn-clear-line').classList.add('hidden');
+
+      resetSimulation();
+    }
+
+    // 常にw-72 h-72 (正方形1:1) のSVGキャンバスの大きさに対する%座標（0〜100）を測定
+    function getTheatreCoords(clientX, clientY) {
+      const svg = document.getElementById('draw-line-svg');
+      const rect = svg.getBoundingClientRect();
+      const x = ((clientX - rect.left) / rect.width) * 100;
+      const y = ((clientY - rect.top) / rect.height) * 100;
+      return {
+        x: Math.max(0, Math.min(100, x)),
+        y: Math.max(0, Math.min(100, y))
+      };
+    }
+
+    // ドラッグ描画開始
+    function startLineDrawing(x, y) {
+      if (!isDrawMode) return;
+      
+      resetSimulation();
+      isDrawing = true;
+      drawStart = { x, y };
+      drawEnd = { x, y };
+
+      const tempLine = document.getElementById('temp-draw-line');
+      tempLine.setAttribute('x1', x);
+      tempLine.setAttribute('y1', y);
+      tempLine.setAttribute('x2', x);
+      tempLine.setAttribute('y2', y);
+      tempLine.classList.remove('hidden');
+    }
+
+    // ドラッグ描画中
+    function moveLineDrawing(x, y) {
+      if (!isDrawing) return;
+      drawEnd = { x, y };
+      
+      const tempLine = document.getElementById('temp-draw-line');
+      tempLine.setAttribute('x2', x);
+      tempLine.setAttribute('y2', y);
+    }
+
+    // ドラッグ描画終了（外挿で直線を画面端まで無限延長する数学処理）
+    function endLineDrawing() {
+      if (!isDrawing) return;
+      isDrawing = false;
+
+      const dist = Math.sqrt(Math.pow(drawEnd.x - drawStart.x, 2) + Math.pow(drawEnd.y - drawStart.y, 2));
+      if (dist < 4) {
+        document.getElementById('temp-draw-line').classList.add('hidden');
+        return;
+      }
+
+      playBeep('click');
+
+      const dx = drawEnd.x - drawStart.x;
+      const dy = drawEnd.y - drawStart.y;
+      const len = Math.sqrt(dx*dx + dy*dy);
+      
+      const extX1 = drawStart.x - (dx / len) * 150;
+      const extY1 = drawStart.y - (dy / len) * 150;
+      const extX2 = drawEnd.x + (dx / len) * 150;
+      const extY2 = drawEnd.y + (dy / len) * 150;
+
+      userFixedLine = { x1: extX1, y1: extY1, x2: extX2, y2: extY2 };
+
+      const fixedLine = document.getElementById('fixed-draw-line');
+      fixedLine.setAttribute('x1', extX1);
+      fixedLine.setAttribute('y1', extY1);
+      fixedLine.setAttribute('x2', extX2);
+      fixedLine.setAttribute('y2', extY2);
+      fixedLine.classList.remove('hidden');
+
+      const startMarker = document.getElementById('fixed-draw-start');
+      startMarker.setAttribute('cx', drawStart.x);
+      startMarker.setAttribute('cy', drawStart.y);
+      startMarker.classList.remove('hidden');
+
+      const endMarker = document.getElementById('fixed-draw-end');
+      endMarker.setAttribute('cx', drawEnd.x);
+      endMarker.setAttribute('cy', drawEnd.y);
+      endMarker.classList.remove('hidden');
+
+      document.getElementById('temp-draw-line').classList.add('hidden');
+
+      document.getElementById('btn-clear-line').classList.remove('hidden');
+
+      updateCustomFoldButtonState();
+
+      document.getElementById('status-label').innerText = '折る線が引けました！「じぶんで折る」ボタンを押してみよう！';
+      document.getElementById('status-label').className = "text-sm font-black text-amber-500 animate-pulse";
+    }
+
+    // じぶんで折るボタンのトグル状態
+    function updateCustomFoldButtonState() {
+      const btnC = document.getElementById('btn-fold-custom');
+      const isDisabled = (userFixedLine === null || (selectedShapeKey === 'custom' && !isCustomShapeClosed));
+      btnC.disabled = isDisabled;
+    }
+
+    // マウスドラッグハンドラ
+    function handleMouseDown(e) {
+      if (!isDrawMode) return;
+      const coords = getTheatreCoords(e.clientX, e.clientY);
+      startLineDrawing(coords.x, coords.y);
+    }
+    function handleMouseMove(e) {
+      if (!isDrawMode) return;
+      const coords = getTheatreCoords(e.clientX, e.clientY);
+      moveLineDrawing(coords.x, coords.y);
+    }
+    function handleMouseUp(e) {
+      endLineDrawing();
+    }
+
+    // タッチスクリーンドラッグハンドラ
+    function handleTouchStart(e) {
+      if (!isDrawMode) return;
+      const touch = e.touches[0];
+      const coords = getTheatreCoords(touch.clientX, touch.clientY);
+      startLineDrawing(coords.x, coords.y);
+    }
+    function handleTouchMove(e) {
+      if (!isDrawMode) return;
+      const touch = e.touches[0];
+      const coords = getTheatreCoords(touch.clientX, touch.clientY);
+      moveLineDrawing(coords.x, coords.y);
+    }
+    function handleTouchEnd(e) {
+      endLineDrawing();
+    }
+
+
+    /* 📐 自由な直線（%基準）で図形を分割・3D反転させる完璧な幾何学アルゴリズム */
+
+    // 矩形 [0, 100]x[0, 100] をユーザーの引いた直線 A x + B y + C = 0 で分割する
+    function splitRectByLine(line) {
+      const x1 = line.x1, y1 = line.y1;
+      const x2 = line.x2, y2 = line.y2;
+
+      const rect = [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 }
+      ];
+
+      const A = y2 - y1;
+      const B = -(x2 - x1);
+      const C = x2 * y1 - x1 * y2;
+      const D = Math.sqrt(A*A + B*B);
+      if (D < 0.001) return null;
+
+      const getDist = (p) => (A * p.x + B * p.y + C) / D;
+
+      const poly1 = [];
+      const poly2 = [];
+
+      for (let i = 0; i < 4; i++) {
+        const pCurrent = rect[i];
+        const pNext = rect[(i + 1) % 4];
+
+        const dCurrent = getDist(pCurrent);
+        const dNext = getDist(pNext);
+
+        if (dCurrent >= 0) {
+          poly1.push(pCurrent);
+        } else {
+          poly2.push(pCurrent);
+        }
+
+        // 交点の算出
+        if ((dCurrent > 0 && dNext < 0) || (dCurrent < 0 && dNext > 0)) {
+          const t = dCurrent / (dCurrent - dNext);
+          const intersect = {
+            x: pCurrent.x + t * (pNext.x - pCurrent.x),
+            y: pCurrent.y + t * (pNext.y - pCurrent.y)
+          };
+          poly1.push(intersect);
+          poly2.push(intersect);
+        } else if (dCurrent === 0) {
+          poly1.push(pCurrent);
+          poly2.push(pCurrent);
+        }
+      }
+
+      const toClipPathString = (poly) => {
+        if (poly.length < 3) return 'polygon(0 0, 0 0, 0 0)';
+        return `polygon(${poly.map(p => `${p.x}% ${p.y}%`).join(', ')})`;
+      };
+
+      return {
+        clip1: toClipPathString(poly1),
+        clip2: toClipPathString(poly2)
+      };
+    }
+
+    // ユーザーが引いた線に合わせて図形を100%完璧に3D折りたたみ
+    function foldCustomLine() {
+      if (!userFixedLine) return;
+      playBeep('click');
+
+      if (activeCustomFold) {
+        resetSimulation();
+        return;
+      }
+      resetSimulation();
+      activeCustomFold = true;
+      updateButtonStyles();
+
+      const status = document.getElementById('status-label');
+      status.innerText = "じぶんが引いた線で折っています...";
+      status.className = "text-sm font-black text-amber-500 animate-pulse";
+
+      const rotateLayer = document.getElementById('layer-rotate');
+      const customLeft = document.getElementById('layer-custom-left');
+      const customRight = document.getElementById('layer-custom-right');
+
+      const splitResult = splitRectByLine(userFixedLine);
+      if (!splitResult) return;
+
+      customLeft.style.clipPath = splitResult.clip1;
+      customRight.style.clipPath = splitResult.clip2;
+
+      const dx = userFixedLine.x2 - userFixedLine.x1;
+      const dy = userFixedLine.y2 - userFixedLine.y1;
+      const angleRad = Math.atan2(dy, dx);
+      const angleDeg = angleRad * (180 / Math.PI);
+
+      customRight.style.transformOrigin = `${drawStart.x}% ${drawStart.y}%`;
+      customRight.style.transform = `rotate(${angleDeg}deg) rotateX(0deg) rotate(${-angleDeg}deg)`;
+
+      rotateLayer.classList.add('hidden');
+      customLeft.classList.remove('hidden');
+      customRight.classList.remove('hidden');
+
+      setTimeout(() => {
+        customRight.style.transform = `rotate(${angleDeg}deg) rotateX(-180deg) rotate(${-angleDeg}deg)`;
+
+        // ぴったり判定
+        setTimeout(() => {
+          const matched = checkSymmetryAxisMatch(userFixedLine);
+          if (matched) {
+            status.innerHTML = '🎉 <span class="text-amber-500 font-extrabold text-base">大正解！ぴったり重なりました！</span> (対称の軸を発見！)';
+            playBeep('success');
+            confetti({
+              particleCount: 120,
+              spread: 60,
+              origin: { y: 0.7 }
+            });
+          } else {
+            status.innerHTML = '❌ <span class="text-slate-400 font-extrabold text-base">重なりがズレてしまいました。</span>対称の軸ではないようです。';
+            playBeep('fail');
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // ユーザーが引いた線と、図形に本来備わっている対称軸（Hough変換空間パラメータ）の一致度を検証
+    function checkSymmetryAxisMatch(userLine) {
+      const dx = userLine.x2 - userLine.x1;
+      const dy = userLine.y2 - userLine.y1;
+      const len = Math.sqrt(dx*dx + dy*dy);
+      if (len < 5) return false;
+
+      let uTheta = Math.atan2(dy, dx) + Math.PI / 2;
+      uTheta = uTheta % Math.PI;
+      if (uTheta < 0) uTheta += Math.PI;
+
+      const A = -dy;
+      const B = dx;
+      const C = dy * userLine.x1 - dx * userLine.y1;
+      const uRho = Math.abs(A * 50 + B * 50 + C) / len;
+
+      const angleThreshold = 8 * Math.PI / 180;
+      const distThreshold = 6;
+
+      let trueAxes = trueAxesDefs[selectedShapeKey] || [];
+
+      if (selectedShapeKey === 'custom') {
+        trueAxes = calculateCustomShapeSymmetryAxes();
+      }
+
+      for (let axis of trueAxes) {
+        let dTheta = Math.abs(uTheta - axis.theta);
+        if (dTheta > Math.PI / 2) {
+          dTheta = Math.PI - dTheta;
+        }
+
+        const dRho = Math.abs(uRho - axis.rho);
+
+        if (dTheta < angleThreshold && dRho < distThreshold) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 自分で作った図形の線対称の軸リストを動的に計算する処理
+    function calculateCustomShapeSymmetryAxes() {
+      const axes = [];
+      const pts = customPath.slice(0, -1);
+      if (pts.length < 3) return axes;
+
+      const vTrans = pts.map(p => ({ x: 8 - p.x, y: p.y }));
+      const hTrans = pts.map(p => ({ x: p.x, y: 8 - p.y }));
+      const dTrans = pts.map(p => ({ x: p.y, y: p.x }));
+
+      // 縦対称：x=4(50%) ➔ theta=0, rho=0
+      if (checkPathEquivalence(pts, vTrans)) {
+        axes.push({ theta: 0, rho: 0 });
+      }
+      // 横対称：y=4(50%) ➔ theta=PI/2, rho=0
+      if (checkPathEquivalence(pts, hTrans)) {
+        axes.push({ theta: Math.PI / 2, rho: 0 });
+      }
+      // ななめ対角線対称：y=x ➔ theta=3*PI/4, rho=0
+      if (checkPathEquivalence(pts, dTrans)) {
+        axes.push({ theta: 3 * Math.PI / 4, rho: 0 });
+      }
+
+      return axes;
+    }
+
+
+    /* ✏️ じぶんでつくる(カスタム作図)用のインタラクションロジック */
+
+    function handleCanvasSvgClick(e) {
+      if (isCustomShapeClosed) return;
+
+      const svg = document.getElementById('canvas-svg');
+      const rect = svg.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+
+      const svgX = (clickX / rect.width) * CANVAS_VIEW_SIZE;
+      const svgY = (clickY / rect.height) * CANVAS_VIEW_SIZE;
+
+      const gridX = Math.round(svgX / STEP);
+      const gridY = Math.round(svgY / STEP);
+
+      const targetSvgX = gridX * STEP;
+      const targetSvgY = gridY * STEP;
+      const dist = Math.sqrt((svgX - targetSvgX) ** 2 + (svgY - targetSvgY) ** 2);
+
+      if (dist < 12) {
+        handleCanvasDotInput(gridX, gridY);
+      }
+    }
+
+    function handleCanvasDotInput(x, y) {
+      playBeep('click');
+
+      if (customPath.length >= 3) {
+        const first = customPath[0];
+        if (first.x === x && first.y === y) {
+          isCustomShapeClosed = true;
+          customPath.push({x, y});
+          completeCustomDrawing();
+          return;
+        }
+      }
+
+      if (customPath.length > 0) {
+        const last = customPath[customPath.length - 1];
+        if (last.x === x && last.y === y) return;
+      }
+
+      customPath.push({x, y});
+      updateCanvasDrawing();
+    }
+
+    function updateCanvasDrawing() {
+      const polyline = document.getElementById('canvas-polyline');
+      const dotsGroup = document.getElementById('canvas-dots');
+
+      const pointsStr = customPath.map(p => `${p.x * STEP},${p.y * STEP}`).join(" ");
+      polyline.setAttribute("points", pointsStr);
+
+      dotsGroup.innerHTML = '';
+      customPath.forEach((p, idx) => {
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", p.x * STEP);
+        circle.setAttribute("cy", p.y * STEP);
+        
+        const isFirst = (idx === 0);
+        circle.setAttribute("r", isFirst ? 2.5 : 1.8);
+        circle.setAttribute("fill", isFirst ? "#f97316" : "#3b82f6");
+        circle.setAttribute("stroke", "#ffffff");
+        circle.setAttribute("stroke-width", "0.6");
+
+        if (isFirst) {
+          circle.setAttribute("class", "pulse-start-dot");
+        }
+        dotsGroup.appendChild(circle);
+      });
+    }
+
+    function clearCustomCanvas() {
+      playBeep('click');
+      customPath = [];
+      isCustomShapeClosed = false;
+      userFixedLine = null; // 折る線もリセット
+      
+      shapesData['custom'].type = 'custom-not-closed';
+      shapesData['custom'].desc = "方眼紙の上をタッチ（クリック）して、じぶんの図形を作ってみよう！さいしょのオレンジ色の点をもういちどおすと完成するよ。できた形をじぶんの線で折ってみてね！";
+      shapesData['custom'].svg = '';
+
+      document.getElementById('fixed-draw-line').classList.add('hidden');
+      document.getElementById('fixed-draw-start').classList.add('hidden');
+      document.getElementById('fixed-draw-end').classList.add('hidden');
+      document.getElementById('btn-clear-line').classList.add('hidden');
+
+      updateCanvasDrawing();
+      selectShape('custom');
+    }
+
+    function completeCustomDrawing() {
+      playBeep('success');
+
+      document.getElementById('canvas-grid').classList.add('hidden');
+      document.getElementById('anim-container').classList.remove('opacity-40');
+
+      const pointsStr = customPath.map(p => `${(p.x / GRID_SIZE) * 100},${(p.y / GRID_SIZE) * 100}`).join(" ");
+      shapesData['custom'].svg = `<polygon points="${pointsStr}" />`;
+
+      const result = analyzeCustomPathSymmetry(customPath);
+      shapesData['custom'].type = result.type;
+      shapesData['custom'].desc = result.desc;
+
+      updateShapeInfoPanel();
+      resetSimulation();
+    }
+
+    function analyzeCustomPathSymmetry(path) {
+      const pts = path.slice(0, -1);
+      const n = pts.length;
+
+      const vTrans = pts.map(p => ({ x: 8 - p.x, y: p.y }));
+      const hTrans = pts.map(p => ({ x: p.x, y: 8 - p.y }));
+      const dTrans = pts.map(p => ({ x: p.y, y: p.x }));
+      const rTrans = pts.map(p => ({ x: 8 - p.x, y: 8 - p.y }));
+
+      const isVSymmetric = checkPathEquivalence(pts, vTrans);
+      const isHSymmetric = checkPathEquivalence(pts, hTrans);
+      const isDSymmetric = checkPathEquivalence(pts, dTrans);
+      const isRSymmetric = checkPathEquivalence(pts, rTrans);
+
+      let type = "neither";
+      let desc = "きみが作ったオリジナル図形は、半分に折っても180度まわしても重なり合いません。対称ではない図形です。もっといろんな形を試してみてね！";
+
+      if (isVSymmetric && isHSymmetric && isDSymmetric && isRSymmetric) {
+        type = "all-symmetry";
+        desc = "🎉 素晴らしい！きみが作った図形は【たて・よこ・ななめのすべての線対称】でもあり、【点対称】でもある完璧な図形です！折っても回しても美しくぴったり重ね合います！";
+      }
+      else if (isVSymmetric && isHSymmetric && isDSymmetric) {
+        type = "rhombus-symmetry";
+        desc = "🎉 すごい！【たて・よこ・ななめ（対角線）】のすべての線対称の性質を持ち、180度回してもぴったり重なる特別な図形です！";
+      }
+      else if (isVSymmetric && isHSymmetric && isRSymmetric) {
+        type = "both";
+        desc = "🎉 すごい！きみが作った図形は【たて・よこの線対称】であり、【点対称】でもあります！ただし、対角線（ななめ）で折ると重ならない性質があります！";
+      }
+      else if (isVSymmetric) {
+        type = "line-vertical";
+        desc = "✨ きみが作った図形は【たて線対称】です！たての点線でパタンと折るときれいに重なるよ。よこ・ななめ折りや、180度まわしたときはズレてしまいます。";
+      }
+      else if (isHSymmetric) {
+        type = "line-horizontal";
+        desc = "✨ きみが作った図形は【よこ線対称】です！よこの点線でパタンと折るときれいに重なるよ。たて・ななめ折りや、180度まわしたときはズレてしまいます。";
+      }
+      else if (isRSymmetric) {
+        type = "point-only";
+        desc = "✨ きみが作った図形は【点対称】です！折っても重なる軸はありませんが、真ん中を中心に180度まわすと、ぴったりともとの位置に重なるふしぎな形です！";
+      }
+
+      return { type, desc };
+    }
+
+    function checkPathEquivalence(pA, pB) {
+      if (pA.length !== pB.length) return false;
+      const n = pA.length;
+
+      for (let offset = 0; offset < n; offset++) {
+        let match = true;
+        for (let i = 0; i < n; i++) {
+          const targetIdx = (i + offset) % n;
+          if (pA[i].x !== pB[targetIdx].x || pA[i].y !== pB[targetIdx].y) {
+            match = false;
+            break;
+          }
+        }
+        if (match) return true;
+      }
+
+      for (let offset = 0; offset < n; offset++) {
+        let match = true;
+        for (let i = 0; i < n; i++) {
+          const targetIdx = (n - 1 - i + offset) % n;
+          if (pA[i].x !== pB[targetIdx].x || pA[i].y !== pB[targetIdx].y) {
+            match = false;
+            break;
+          }
+        }
+        if (match) return true;
+      }
+
+      return false;
+    }
+
+
+    /* 🎬 3D対称折りたたみ・回転アクションロジック */
+
+    // たてに折る（縦線対称チェック）
+    function foldVertical() {
+      playBeep('click');
+      if (activeVFold) {
+        resetSimulation();
+        return;
+      }
+      resetSimulation();
+      activeVFold = true;
+      updateButtonStyles();
+
+      const status = document.getElementById('status-label');
+      status.innerText = "たてに折っています...";
+
+      document.getElementById('axis-v').classList.remove('opacity-0');
+
+      document.getElementById('layer-rotate').classList.add('hidden');
+      document.getElementById('layer-v-left').classList.remove('hidden');
+      
+      const vRight = document.getElementById('layer-v-right');
+      vRight.classList.remove('hidden');
+
+      setTimeout(() => {
+        vRight.style.transform = 'rotateY(-180deg)';
+        
+        setTimeout(() => {
+          const type = shapesData[selectedShapeKey].type;
+          const isVLineSymmetric = (type === 'line-vertical' || type === 'both' || type === 'all-symmetry' || type === 'rhombus-symmetry');
+          if (isVLineSymmetric) {
+            status.innerHTML = '🎉 <span class="text-rose-500 font-extrabold text-base">ぴったり重なりました！</span> (たて線対称です)';
+            playBeep('success');
+          } else {
+            status.innerHTML = '❌ <span class="text-slate-400 font-extrabold text-base">重なりがズレてしまいました...</span>';
+            playBeep('fail');
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // よこに折る（横線対称チェック）
+    function foldHorizontal() {
+      playBeep('click');
+      if (activeHFold) {
+        resetSimulation();
+        return;
+      }
+      resetSimulation();
+      activeHFold = true;
+      updateButtonStyles();
+
+      const status = document.getElementById('status-label');
+      status.innerText = "よこに折っています...";
+
+      document.getElementById('axis-h').classList.remove('opacity-0');
+
+      document.getElementById('layer-rotate').classList.add('hidden');
+      document.getElementById('layer-h-top').classList.remove('hidden');
+      
+      const hBottom = document.getElementById('layer-h-bottom');
+      hBottom.classList.remove('hidden');
+
+      setTimeout(() => {
+        hBottom.style.transform = 'rotateX(180deg)';
+        
+        setTimeout(() => {
+          const type = shapesData[selectedShapeKey].type;
+          const isHLineSymmetric = (type === 'both' || type === 'line-horizontal' || type === 'all-symmetry' || type === 'rhombus-symmetry');
+          if (isHLineSymmetric) {
+            status.innerHTML = '🎉 <span class="text-blue-500 font-extrabold text-base">ぴったり重なりました！</span> (よこ線対称です)';
+            playBeep('success');
+          } else {
+            status.innerHTML = '❌ <span class="text-slate-400 font-extrabold text-base">重なりがズレてしまいました...</span>';
+            playBeep('fail');
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // ななめに折る（対角線対称チェック）
+    function foldDiagonal() {
+      playBeep('click');
+      if (activeDFold) {
+        resetSimulation();
+        return;
+      }
+      resetSimulation();
+      activeDFold = true;
+      updateButtonStyles();
+
+      const status = document.getElementById('status-label');
+      status.innerText = "ななめに折っています...";
+
+      document.getElementById('axis-d').classList.remove('opacity-0');
+
+      document.getElementById('layer-rotate').classList.add('hidden');
+      document.getElementById('layer-d-left').classList.remove('hidden');
+      
+      const dRight = document.getElementById('layer-d-right');
+      dRight.classList.remove('hidden');
+
+      setTimeout(() => {
+        dRight.style.transform = 'rotate(45deg) rotateX(180deg) rotate(-45deg)';
+        
+        setTimeout(() => {
+          let isDSymmetric = false;
+          if (selectedShapeKey === 'custom') {
+            const pts = customPath.slice(0, -1);
+            const dTrans = pts.map(p => ({ x: p.y, y: p.x }));
+            isDSymmetric = checkPathEquivalence(pts, dTrans);
+          } else {
+            const type = shapesData[selectedShapeKey].type;
+            isDSymmetric = (type === 'all-symmetry' || type === 'rhombus-symmetry');
+          }
+
+          if (isDSymmetric) {
+            status.innerHTML = '🎉 <span class="text-purple-600 font-extrabold text-base">ぴったり重なりました！</span> (ななめ線対称です)';
+            playBeep('success');
+          } else {
+            status.innerHTML = '❌ <span class="text-slate-400 font-extrabold text-base">重なりがズレてしまいました...</span>';
+            playBeep('fail');
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // 180度まわす（点対称チェック）
+    function rotate180() {
+      playBeep('click');
+      if (activeRotate) {
+        resetSimulation();
+        return;
+      }
+      resetSimulation();
+      activeRotate = true;
+      updateButtonStyles();
+
+      const status = document.getElementById('status-label');
+      status.innerText = "180度まわしています...";
+
+      document.getElementById('center-point').classList.remove('opacity-0');
+
+      const rotateLayer = document.getElementById('layer-rotate');
+
+      setTimeout(() => {
+        rotateLayer.style.transform = 'rotate(180deg)';
+        
+        setTimeout(() => {
+          const type = shapesData[selectedShapeKey].type;
+          const isPointSymmetric = (type === 'point-only' || type === 'both' || type === 'all-symmetry' || type === 'rhombus-symmetry');
+          if (isPointSymmetric) {
+            status.innerHTML = '🎉 <span class="text-emerald-500 font-extrabold text-base">ぴったり重なりました！</span> (点対称です)';
+            playBeep('success');
+          } else {
+            status.innerHTML = '❌ <span class="text-slate-400 font-extrabold text-base">上下が逆さまになってズレました...</span>';
+            playBeep('fail');
+          }
+        }, 1000);
+      }, 100);
+    }
+
+    // 起動
+    window.onload = function() {
+      init();
+    }
+  </script>
+</body>
+</html>
